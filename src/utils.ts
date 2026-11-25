@@ -244,6 +244,15 @@ export async function getCurrentTab() {
   return tab;
 }
 
+// Grant one QR capture to this tab; the background claims it on getCapture.
+// The page writes and awaits it itself instead of messaging the background:
+// the popup closes right after starting a scan, and a message sent to a
+// stopped service worker from a page that closes this soon is lost, which
+// left the first scan doing nothing.
+export async function grantQrCapture(tabId: number) {
+  await chrome.storage.session.set({ captureTabId: tabId });
+}
+
 interface TabWithIdAndURL extends chrome.tabs.Tab {
   id: number;
   url: string;

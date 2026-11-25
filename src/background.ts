@@ -102,10 +102,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     } else if (message.action === "resetAutolock") {
       chrome.alarms.clear("autolock");
       setAutolock();
-    } else if (message.action === "updateContentTab") {
-      // Persist in session storage so the autolock alarm can still reach this
-      // tab to dismiss the capture overlay after the MV3 worker recycles.
-      chrome.storage.session.set({ captureTabId: message.data?.id });
     } else if (message.action === "updateContextMenu") {
       refreshContextMenu();
     }
@@ -665,7 +661,7 @@ chrome.commands.onCommand.addListener(async (command: string) => {
           files: ["/css/content.css"],
         });
 
-        chrome.storage.session.set({ captureTabId: tab.id });
+        await chrome.storage.session.set({ captureTabId: tab.id });
         chrome.tabs.sendMessage(tab.id, { action: "capture" });
       }
       break;

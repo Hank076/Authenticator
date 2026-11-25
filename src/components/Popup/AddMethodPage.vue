@@ -151,7 +151,11 @@
 </template>
 <script lang="ts">
 import { defineComponent } from "vue";
-import { getCurrentTab, okToInjectContentScript } from "../../utils";
+import {
+  getCurrentTab,
+  grantQrCapture,
+  okToInjectContentScript,
+} from "../../utils";
 import { useStyleStore } from "../../store/Style";
 import { useCurrentViewStore } from "../../store/CurrentView";
 import { useNotificationStore } from "../../store/Notification";
@@ -187,7 +191,7 @@ export default defineComponent({
           files: ["/css/content.css"],
         });
 
-        chrome.runtime.sendMessage({ action: "updateContentTab", data: tab });
+        await grantQrCapture(tab.id);
         chrome.tabs.sendMessage(tab.id, { action: "capture" }, (result) => {
           if (result !== "beginCapture") {
             useNotificationStore().alert(this.i18n.capture_failed);
