@@ -90,10 +90,12 @@ export const useMenuStore = defineStore("menu", () => {
     UserSettings.commitItems();
   }
 
+  // Returns the write so callers can wait for it before the background reads
+  // the setting back from storage.
   function setEnableContextMenu(value: boolean) {
     enableContextMenu.value = value;
     UserSettings.items.enableContextMenu = value;
-    UserSettings.commitItems();
+    return UserSettings.commitItems();
   }
 
   function setTheme(value: string) {

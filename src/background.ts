@@ -16,7 +16,7 @@ import {
 import { CodeState } from "./models/otp";
 
 import { getOTPAuthPerLineFromOPTAuthMigration } from "./models/migration";
-import { isChrome, isFirefox } from "./browser";
+import { isFirefox } from "./browser";
 import { UserSettings } from "./models/settings";
 import { decodeQrFromImageData, computeQrCropRegion } from "./qr-decoder";
 import {
@@ -107,7 +107,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // tab to dismiss the capture overlay after the MV3 worker recycles.
       chrome.storage.session.set({ captureTabId: message.data?.id });
     } else if (message.action === "updateContextMenu") {
-      updateContextMenu();
+      refreshContextMenu();
     }
   })();
   return false;
@@ -643,28 +643,6 @@ async function uploadBackup(service: string) {
   }
 }
 
-// Show issue page after first install
-chrome.runtime.onInstalled.addListener(async (details) => {
-  if (details.reason !== "install") {
-    return;
-  } else if (await ManagedStorage.get("disableInstallHelp", false)) {
-    return;
-  }
-
-  let url: string | null = null;
-
-  if (isChrome) {
-    url = "https://otp.ee/chromeissues";
-  }
-
-  if (url) {
-    chrome.tabs.create({ url, active: true });
-  }
-
-  // https://stackoverflow.com/a/56483156
-  return true;
-});
-
 chrome.commands.onCommand.addListener(async (command: string) => {
   const { cachedPassphrase, cachedKeyId } = await chrome.storage.session.get();
 
@@ -777,51 +755,82 @@ async function setAutolock() {
   }
 }
 
-async function updateContextMenu() {
-  chrome.permissions.contains(
-    {
-      permissions: ["contextMenus"],
-    },
-    (result) => {
-      if (result) {
-        if (UserSettings.items.enableContextMenu === true) {
-          chrome.contextMenus.removeAll();
-          chrome.contextMenus.create({
-            id: "otpContextMenu",
-            title: chrome.i18n.getMessage("extName"),
-            contexts: ["all"],
-          });
-          chrome.contextMenus.onClicked.addListener((info, tab) => {
-            let popupUrl = "view/popup.html?popup=true";
-            if (tab && tab.url && tab.title) {
-              popupUrl +=
-                "&url=" +
-                encodeURIComponent(tab.url) +
-                "&title=" +
-                encodeURIComponent(tab.title);
-            }
-            let windowType;
-            if (isFirefox) {
-              windowType = "detached_panel";
-            } else {
-              windowType = "panel";
-            }
-            chrome.windows.create({
-              url: chrome.runtime.getURL(popupUrl),
-              type: windowType as chrome.windows.CreateType,
-              height: 400,
-              width: 320,
-            });
+const CONTEXT_MENU_ID = "otpContextMenu";
 
-            // https://stackoverflow.com/a/56483156
-            return true;
-          });
-        } else {
-          chrome.contextMenus.removeAll();
-        }
-      }
-    },
+function openPopupFromContextMenu(
+  _info: chrome.contextMenus.OnClickData,
+  tab?: chrome.tabs.Tab,
+) {
+  let popupUrl = "view/popup.html?popup=true";
+  if (tab && tab.url && tab.title) {
+    popupUrl +=
+      "&url=" +
+      encodeURIComponent(tab.url) +
+      "&title=" +
+      encodeURIComponent(tab.title);
+  }
+  const windowType = isFirefox ? "detached_panel" : "panel";
+  void chrome.windows
+    .create({
+      url: chrome.runtime.getURL(popupUrl),
+      type: windowType as chrome.windows.CreateType,
+      height: 400,
+      width: 320,
+    })
+    .catch((error) =>
+      console.error("Opening the popup from the context menu failed", error),
+    );
+}
+
+// A click on the menu wakes a stopped worker, and Chrome only hands that event
+// to listeners added synchronously while the worker script first runs. The
+// contextMenus API exists only once the optional permission is granted, so
+// this also runs again when the permission is granted later.
+function listenForContextMenuClicks() {
+  if (
+    chrome.contextMenus &&
+    !chrome.contextMenus.onClicked.hasListener(openPopupFromContextMenu)
+  ) {
+    chrome.contextMenus.onClicked.addListener(openPopupFromContextMenu);
+  }
+}
+
+// Chrome keeps menu items while the worker is stopped, so they are only
+// rebuilt on install, update, browser start and when the setting changes. The
+// settings must be read first: UserSettings.items is empty in a fresh worker,
+// and acting on it would remove the menu the user turned on. Updates run one
+// at a time so two removeAll/create pairs can't interleave into a duplicate
+// id.
+let contextMenuUpdates: Promise<unknown> = Promise.resolve();
+
+function updateContextMenu(): Promise<void> {
+  const update = contextMenuUpdates.then(async () => {
+    if (
+      !(await chrome.permissions.contains({ permissions: ["contextMenus"] }))
+    ) {
+      return;
+    }
+    listenForContextMenuClicks();
+    await UserSettings.updateItems();
+    await chrome.contextMenus.removeAll();
+    if (UserSettings.items.enableContextMenu === true) {
+      chrome.contextMenus.create({
+        id: CONTEXT_MENU_ID,
+        title: chrome.i18n.getMessage("extName"),
+        contexts: ["all"],
+      });
+    }
+  });
+  contextMenuUpdates = update.catch(() => undefined);
+  return update;
+}
+
+function refreshContextMenu() {
+  updateContextMenu().catch((error) =>
+    console.error("Updating the context menu failed", error),
   );
 }
 
-updateContextMenu();
+listenForContextMenuClicks();
+chrome.runtime.onInstalled.addListener(refreshContextMenu);
+chrome.runtime.onStartup.addListener(refreshContextMenu);

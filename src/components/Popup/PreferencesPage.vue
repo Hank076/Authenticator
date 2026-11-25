@@ -211,9 +211,26 @@ export default defineComponent({
       // the setter shows the explainer alert when turning it on
       this.smartFilter = !this.smartFilter;
     },
-    onToggleContextMenu() {
-      this.enableContextMenu = !this.enableContextMenu;
-      this.requireContextMenuPermission();
+    async onToggleContextMenu() {
+      const menuStore = useMenuStore();
+      const saving = menuStore.setEnableContextMenu(
+        !menuStore.enableContextMenu,
+      );
+      // Ask before any await: the permission prompt needs the click's user
+      // gesture, which an await would drop.
+      const granted = await chrome.permissions.request({
+        permissions: ["contextMenus"],
+      });
+      await saving;
+      if (!granted) {
+        await menuStore.setEnableContextMenu(false);
+        return;
+      }
+      // The background reads the setting back from storage, so send this only
+      // after the write has finished.
+      chrome.runtime
+        .sendMessage({ action: "updateContextMenu" })
+        .catch(() => undefined);
     },
     popOut() {
       let windowType;
@@ -243,22 +260,6 @@ export default defineComponent({
             useCurrentViewStore().changeView("PreferencesPage");
           },
         );
-    },
-    requireContextMenuPermission() {
-      chrome.permissions.request(
-        {
-          permissions: ["contextMenus"],
-        },
-        (granted) => {
-          if (!granted) {
-            this.enableContextMenu = false;
-            return;
-          }
-          chrome.runtime.sendMessage({
-            action: "updateContextMenu",
-          });
-        },
-      );
     },
   },
 });
