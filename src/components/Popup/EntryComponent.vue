@@ -124,7 +124,9 @@
 <script lang="ts">
 import { defineComponent } from "vue";
 import { mapState as mapPiniaState } from "pinia";
-import * as QRGen from "qrcode-generator";
+// Default import: qrcode-generator 2.x ships an ESM build whose callable is
+// the default export; `import * as` yields the (non-callable) namespace.
+import QRGen from "qrcode-generator";
 import { OTPEntry, OTPType, CodeState, OTPAlgorithm } from "../../models/otp";
 import { EntryStorage } from "../../models/storage";
 import {
