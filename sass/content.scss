@@ -6,6 +6,9 @@
   height: 100%;
   background: rgba(255, 255, 255, 0.6);
   z-index: 2147483647;
+  // pages that set pointer-events:none on body (e.g. while a modal is open)
+  // would otherwise make the scan overlay click-through
+  pointer-events: auto !important;
   display: none;
   cursor: crosshair;
 }
