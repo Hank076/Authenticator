@@ -1,7 +1,20 @@
 <template>
   <div class="file-import">
+    <!-- Imported settings turn on the context menu: needs a click to grant -->
+    <div v-if="contextMenuPending" class="context-menu-prompt">
+      <p>{{ i18n.import_context_menu_prompt }}</p>
+      <div class="context-menu-actions">
+        <button v-on:click="grantContextMenu()">
+          {{ i18n.import_context_menu_enable }}
+        </button>
+        <button class="secondary" v-on:click="finishContextMenu()">
+          {{ i18n.import_context_menu_skip }}
+        </button>
+      </div>
+    </div>
+
     <!-- Dropzone -->
-    <template v-if="!getFilePassphrase">
+    <template v-else-if="!getFilePassphrase">
       <label
         class="dropzone"
         :class="{ dragover: isDragover }"
@@ -141,6 +154,7 @@ import { legacyDecryptToHex } from "../../models/legacy-decrypt";
 import {
   PortableSettings,
   applySettings,
+  enableContextMenu,
   takeSettingsSection,
 } from "../../models/settings-transfer";
 
@@ -155,6 +169,10 @@ export default defineComponent({
       isDragover: false,
       // restore the preferences a JSON backup carries (theme, auto-lock, ...)
       importSettings: true,
+      // the imported settings want the context menu, but its permission is
+      // missing: ask with a button, then close like a normal import would
+      contextMenuPending: false,
+      closeAfterContextMenu: false,
     };
   },
   methods: {
@@ -298,9 +316,10 @@ export default defineComponent({
               alert(this.i18n[error.messageKey]);
               return;
             }
-            if (settings && this.importSettings) {
-              await applySettings(settings);
-            }
+            const needsContextMenu =
+              settings && this.importSettings
+                ? await applySettings(settings)
+                : false;
             if (failedCount === 0) {
               alert(this.i18n.updateSuccess);
             } else if (succeededCount) {
@@ -309,7 +328,9 @@ export default defineComponent({
               alert(this.i18n.migration_fail);
             }
 
-            if (closeWindow) {
+            if (needsContextMenu) {
+              this.askContextMenu(closeWindow);
+            } else if (closeWindow) {
               window.close();
             }
           } else if (
@@ -319,9 +340,11 @@ export default defineComponent({
             succeededCount === 0
           ) {
             // a backup with no accounts still restores the preferences
-            await applySettings(settings);
+            const needsContextMenu = await applySettings(settings);
             alert(this.i18n.updateSuccess);
-            if (closeWindow) {
+            if (needsContextMenu) {
+              this.askContextMenu(closeWindow);
+            } else if (closeWindow) {
               window.close();
             }
           } else {
@@ -343,6 +366,22 @@ export default defineComponent({
         }
       }
       return;
+    },
+    askContextMenu(closeWindow: Boolean) {
+      this.getFilePassphrase = false;
+      this.importFilePassphrase = "";
+      this.closeAfterContextMenu = Boolean(closeWindow);
+      this.contextMenuPending = true;
+    },
+    async grantContextMenu() {
+      await enableContextMenu();
+      this.finishContextMenu();
+    },
+    finishContextMenu() {
+      this.contextMenuPending = false;
+      if (this.closeAfterContextMenu) {
+        window.close();
+      }
     },
     async getOldPassphrase() {
       this.getFilePassphrase = true;

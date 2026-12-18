@@ -106,5 +106,15 @@ describe("settings in backups", () => {
         StorageLocation.Local,
       );
     });
+
+    it("asks for the context menu permission only when it is missing", async () => {
+      const granted = await chrome.permissions.contains({
+        permissions: ["contextMenus"],
+      });
+      const needsPermission = await applySettings({ enableContextMenu: true });
+      await UserSettings.updateItems();
+      expect(needsPermission).to.equal(!granted);
+      expect(Boolean(UserSettings.items.enableContextMenu)).to.equal(granted);
+    });
   });
 });

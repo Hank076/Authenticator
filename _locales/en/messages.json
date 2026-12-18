@@ -629,5 +629,17 @@
   "import_settings_hint": {
     "message": "Theme, zoom, auto-lock, autofill and similar preferences, when the backup contains them.",
     "description": "Import page: what restoring settings covers."
+  },
+  "import_context_menu_prompt": {
+    "message": "This backup has the context menu turned on. The browser needs your permission to turn it on here too.",
+    "description": "Import page: imported settings enable the context menu, which needs a permission."
+  },
+  "import_context_menu_enable": {
+    "message": "Turn on context menu",
+    "description": "Import page: grant the context menu permission."
+  },
+  "import_context_menu_skip": {
+    "message": "Not now",
+    "description": "Import page: skip the context menu permission."
   }
 }

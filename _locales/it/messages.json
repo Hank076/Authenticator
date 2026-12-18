@@ -628,5 +628,17 @@
   "import_settings_hint": {
     "message": "Tema, zoom, blocco automatico, compilazione automatica e preferenze simili, se il backup le contiene.",
     "description": "Import page: what restoring settings covers."
+  },
+  "import_context_menu_prompt": {
+    "message": "Questo backup ha il menu contestuale attivo. Per attivarlo anche qui serve il tuo permesso.",
+    "description": "Import page: imported settings enable the context menu, which needs a permission."
+  },
+  "import_context_menu_enable": {
+    "message": "Attiva menu contestuale",
+    "description": "Import page: grant the context menu permission."
+  },
+  "import_context_menu_skip": {
+    "message": "Non ora",
+    "description": "Import page: skip the context menu permission."
   }
 }

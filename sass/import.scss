@@ -258,6 +258,36 @@ p {
     }
   }
 
+  .context-menu-prompt {
+    padding: 18px;
+    border-radius: 14px;
+    background: var(--row);
+
+    p {
+      margin: 0 0 16px;
+      font-size: 14px;
+      line-height: 1.5;
+      color: var(--text);
+    }
+  }
+
+  .context-menu-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+
+    button {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .secondary {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+    }
+  }
+
   .import-settings-title {
     font-size: 13.5px;
     font-weight: 700;

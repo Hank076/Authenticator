@@ -129,16 +129,21 @@ export function takeSettingsSection(
 }
 
 // Writes imported preferences. enableContextMenu needs the optional
-// contextMenus permission, which can only be granted from a user gesture;
-// without it the menu stays off and the user can turn it on in Preferences.
-export async function applySettings(values: PortableSettings): Promise<void> {
+// contextMenus permission, which can only be granted from a user gesture, so
+// without it the menu stays off and this resolves to true: the caller should
+// offer a button that calls enableContextMenu().
+export async function applySettings(
+  values: PortableSettings,
+): Promise<boolean> {
   const settings = { ...values };
+  let needsPermission = false;
   if (settings.enableContextMenu) {
     const granted = await chrome.permissions
       .contains({ permissions: ["contextMenus"] })
       .catch(() => false);
     if (!granted) {
       delete settings.enableContextMenu;
+      needsPermission = true;
     }
   }
   await UserSettings.updateItems();
@@ -152,4 +157,23 @@ export async function applySettings(values: PortableSettings): Promise<void> {
   chrome.runtime
     .sendMessage({ action: "updateContextMenu" })
     .catch(() => undefined);
+  return needsPermission;
+}
+
+// Call straight from a click handler: the permission prompt needs the click's
+// user gesture, which any earlier await would drop.
+export async function enableContextMenu(): Promise<boolean> {
+  const granted = await chrome.permissions
+    .request({ permissions: ["contextMenus"] })
+    .catch(() => false);
+  if (!granted) {
+    return false;
+  }
+  await UserSettings.updateItems();
+  UserSettings.items.enableContextMenu = true;
+  await UserSettings.commitItems();
+  chrome.runtime
+    .sendMessage({ action: "updateContextMenu" })
+    .catch(() => undefined);
+  return true;
 }
