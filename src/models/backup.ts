@@ -3,6 +3,7 @@ import { Encryption, isGcmCiphertext } from "./encryption";
 import { UserSettings } from "./settings";
 import { EntryStorage } from "./storage";
 import { cloudBackupAllowed } from "../utils";
+import { withSettings } from "./settings-transfer";
 
 // Revoke a Dropbox grant. Dropbox's token/revoke disables the access token
 // used for the call together with its refresh token, so a missing or expired
@@ -186,7 +187,7 @@ export class Dropbox implements BackupProvider {
       encryption,
       UserSettings.items.dropboxEncrypted === true,
     );
-    const backup = JSON.stringify(exportData, null, 2);
+    const backup = JSON.stringify(withSettings(exportData), null, 2);
 
     const url = "https://content.dropboxapi.com/2/files/upload";
     const token = await this.getAccessToken();

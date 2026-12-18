@@ -620,5 +620,13 @@
   "backup_unavailable": {
     "message": "Non ancora disponibile",
     "description": "Shown on a cloud provider that is not implemented yet."
+  },
+  "import_settings_option": {
+    "message": "Importa anche le impostazioni",
+    "description": "Import page: restore preferences stored in a JSON backup."
+  },
+  "import_settings_hint": {
+    "message": "Tema, zoom, blocco automatico, compilazione automatica e preferenze simili, se il backup le contiene.",
+    "description": "Import page: what restoring settings covers."
   }
 }

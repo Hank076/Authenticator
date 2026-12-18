@@ -206,6 +206,7 @@ import { useCurrentViewStore } from "../../store/CurrentView";
 import { useBackupStore } from "../../store/Backup";
 import { useMenuStore } from "../../store/Menu";
 import { useAccountsStore } from "../../store/Accounts";
+import { withSettings } from "../../models/settings-transfer";
 
 export default defineComponent({
   data: function () {
@@ -302,7 +303,9 @@ function getBackupFile(
   if (key) {
     Object.assign(entryData, { key: key });
   }
-  let json = JSON.stringify(entryData, null, 2);
+  // JSON backups also carry the portable preferences (theme, auto-lock, ...)
+  // so a restore brings the setup back; see models/settings-transfer.
+  let json = JSON.stringify(withSettings(entryData), null, 2);
   // for windows notepad
   json = json.replace(/\n/g, "\r\n");
   return downloadFileUrlBuilder(json);

@@ -620,5 +620,13 @@
   "backup_unavailable": {
     "message": "Nu este disponibil încă",
     "description": "Shown on a cloud provider that is not implemented yet."
+  },
+  "import_settings_option": {
+    "message": "Also restore settings",
+    "description": "Import page: restore preferences stored in a JSON backup."
+  },
+  "import_settings_hint": {
+    "message": "Theme, zoom, auto-lock, autofill and similar preferences, when the backup contains them.",
+    "description": "Import page: what restoring settings covers."
   }
 }

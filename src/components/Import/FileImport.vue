@@ -34,6 +34,17 @@
         </div>
         <span class="dropzone-btn">{{ i18n.import_choose_file }}</span>
       </label>
+      <label class="import-settings-option">
+        <input type="checkbox" v-model="importSettings" />
+        <span>
+          <span class="import-settings-title">{{
+            i18n.import_settings_option
+          }}</span>
+          <span class="import-settings-hint">{{
+            i18n.import_settings_hint
+          }}</span>
+        </span>
+      </label>
       <div class="import-note">
         <svg
           viewBox="0 0 24 24"
@@ -127,6 +138,11 @@ import {
 import { EntryStorage, EntryWriteRefusedError } from "../../models/storage";
 import { Encryption } from "../../models/encryption";
 import { legacyDecryptToHex } from "../../models/legacy-decrypt";
+import {
+  PortableSettings,
+  applySettings,
+  takeSettingsSection,
+} from "../../models/settings-transfer";
 
 export default defineComponent({
   data: function () {
@@ -137,6 +153,8 @@ export default defineComponent({
       fileName: "",
       cancelImport: false,
       isDragover: false,
+      // restore the preferences a JSON backup carries (theme, auto-lock, ...)
+      importSettings: true,
     };
   },
   methods: {
@@ -167,6 +185,7 @@ export default defineComponent({
         this.fileName = target.files[0].name;
         const reader = new FileReader();
         let decryptedFileData: { [hash: string]: RawOTPStorage } = {};
+        let settings: PortableSettings | null = null;
         reader.onload = async () => {
           let importData: {
             // @ts-ignore
@@ -195,6 +214,11 @@ export default defineComponent({
               // andOTP exports a flat JSON array instead of a keyed object (#1304)
               if (Array.isArray(importData)) {
                 importData = getEntryDataFromAndOTP(importData);
+              } else if (importData && typeof importData === "object") {
+                // not an entry: take it out before counting/decrypting
+                settings = takeSettingsSection(
+                  importData as Record<string, unknown>,
+                );
               }
               succeededCount = Object.keys(importData).filter(
                 (key) => ["key", "enc", "hash"].indexOf(key) === -1,
@@ -274,6 +298,9 @@ export default defineComponent({
               alert(this.i18n[error.messageKey]);
               return;
             }
+            if (settings && this.importSettings) {
+              await applySettings(settings);
+            }
             if (failedCount === 0) {
               alert(this.i18n.updateSuccess);
             } else if (succeededCount) {
@@ -282,6 +309,18 @@ export default defineComponent({
               alert(this.i18n.migration_fail);
             }
 
+            if (closeWindow) {
+              window.close();
+            }
+          } else if (
+            settings &&
+            this.importSettings &&
+            !this.getFilePassphrase &&
+            succeededCount === 0
+          ) {
+            // a backup with no accounts still restores the preferences
+            await applySettings(settings);
+            alert(this.i18n.updateSuccess);
             if (closeWindow) {
               window.close();
             }
