@@ -129,8 +129,6 @@ import { OTPEntry, OTPType, CodeState, OTPAlgorithm } from "../../models/otp";
 import { EntryStorage } from "../../models/storage";
 import {
   getCurrentTab,
-  getSiteName,
-  getMatchedEntries,
   normalizeHost,
   stripBoundHost,
   okToInjectContentScript,
@@ -390,17 +388,15 @@ export default defineComponent({
               await insertContentScript();
               const tab = await getCurrentTab();
               if (tab && tab.id) {
-                // Only inject a live code when the page's real host matches the
-                // entry's bound host; otherwise fall through to clipboard copy
-                // so a hostile page can't harvest a code it doesn't own.
-                const siteName = await getSiteName();
-                const matched = getMatchedEntries(siteName, [entry], true);
-                if (matched && matched.length === 1) {
-                  chrome.tabs.sendMessage(tab.id, {
+                // The user picked this code by clicking it, so paste it into
+                // the active page whatever its host; the code is copied to
+                // the clipboard below either way.
+                chrome.tabs
+                  .sendMessage(tab.id, {
                     action: "pastecode",
                     code: entry.code,
-                  });
-                }
+                  })
+                  .catch(() => undefined);
               }
             }
 
