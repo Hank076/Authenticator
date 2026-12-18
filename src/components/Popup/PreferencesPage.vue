@@ -78,12 +78,14 @@
     <div class="settings-row" v-show="!!defaultEncryption">
       <div class="settings-row-text">
         <div class="settings-row-title">{{ i18n.autolock }}</div>
-        <div class="settings-row-sub">{{ i18n.minutes }}</div>
+        <div class="settings-row-sub">{{ i18n.autolock_hint }}</div>
       </div>
       <input
         class="settings-num"
         type="number"
         min="0"
+        max="10080"
+        step="1"
         v-model="autolock"
         :disabled="Boolean(enforceAutolock)"
       />

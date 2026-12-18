@@ -17,7 +17,7 @@ import { CodeState } from "./models/otp";
 
 import { getOTPAuthPerLineFromOPTAuthMigration } from "./models/migration";
 import { isFirefox } from "./browser";
-import { UserSettings } from "./models/settings";
+import { UserSettings, getAutolockMinutes } from "./models/settings";
 import { decodeQrFromImageData, computeQrCropRegion } from "./qr-decoder";
 import {
   generateDropboxOAuthState,
@@ -744,15 +744,10 @@ async function setAutolock() {
     return;
   }
 
-  // Set default autolock value
-  if (UserSettings.items.autolock === undefined) {
-    UserSettings.items.autolock = 30;
-  }
-
-  if (Number(UserSettings.items.autolock) > 0) {
-    chrome.alarms.create("autolock", {
-      delayInMinutes: Number(UserSettings.items.autolock),
-    });
+  // 0 = never lock; unset or invalid falls back to the default.
+  const minutes = getAutolockMinutes(UserSettings.items.autolock);
+  if (minutes > 0) {
+    chrome.alarms.create("autolock", { delayInMinutes: minutes });
   }
 }
 

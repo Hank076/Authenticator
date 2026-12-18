@@ -2,7 +2,11 @@ import { defineStore } from "pinia";
 import { ref } from "vue";
 import { EntryStorage } from "../models/storage";
 import { InsightLevel, AdvisorInsight } from "../models/advisor";
-import { StorageLocation, UserSettings } from "../models/settings";
+import {
+  StorageLocation,
+  UserSettings,
+  getAutolockMinutes,
+} from "../models/settings";
 
 const insightsData: AdvisorInsightInterface[] = [
   {
@@ -21,9 +25,12 @@ const insightsData: AdvisorInsightInterface[] = [
     validation: async () => {
       await UserSettings.updateItems();
       const hasEncryptedEntry = await EntryStorage.hasEncryptionKey();
-      // an unset autolock falls back to the 30-min default (see setAutolock),
-      // so only warn when the user has explicitly disabled it with 0 (#1281)
-      return hasEncryptedEntry && Number(UserSettings.items.autolock) === 0;
+      // an unset autolock falls back to the 30-min default, so only warn
+      // when the user has explicitly disabled it with 0 (#1281)
+      return (
+        hasEncryptedEntry &&
+        getAutolockMinutes(UserSettings.items.autolock) === 0
+      );
     },
   },
   {
