@@ -50,18 +50,30 @@ async function init() {
   const notificationStore = useNotificationStore();
   const advisorStore = useAdvisorStore();
 
-  // Accounts loads its async state (cached key, entries, exports) from storage;
-  // await it first — the old Vuex build awaited new Accounts().getModule()
-  // before the other modules, and mount() must never see the pre-init defaults.
-  await accountsStore.init();
+  // The i18n catalog depends on nothing below: start loading it now.
+  const i18nMessages = loadI18nMessages();
 
-  // Backup/Menu/Advisor read UserSettings/ManagedStorage asynchronously
-  // (the old Vuex modules did the same via async getModule()). Await them
-  // here, in the same order the old `modules: {...}` object literal awaited
-  // them, so mount() never observes the pre-init defaults.
-  await advisorStore.init();
-  await backupStore.init();
-  await menuStore.init();
+  // Initialization reads settings dozens of times; inside this scope they
+  // are read once and kept in memory until something writes them (see
+  // UserSettings.withCache). Once mounted, reads hit storage again.
+  await UserSettings.withCache(async () => {
+    // Accounts loads its async state (cached key, entries, exports) from
+    // storage; await it first — the old Vuex build awaited
+    // new Accounts().getModule() before the other modules, and mount() must
+    // never see the pre-init defaults.
+    await accountsStore.init();
+
+    // Backup/Menu/Advisor read UserSettings/ManagedStorage asynchronously.
+    // They are independent (Advisor and Menu only read; Backup's one write
+    // is a cleanup of disabled-provider tokens neither of the others looks
+    // at), so run them concurrently. All are awaited before mount(), which
+    // must never observe the pre-init defaults.
+    await Promise.all([
+      advisorStore.init(),
+      backupStore.init(),
+      menuStore.init(),
+    ]);
+  });
 
   // Render
   const app = createApp({
@@ -77,7 +89,7 @@ async function init() {
 
   app.use(pinia);
   // Add globals
-  app.config.globalProperties.i18n = await loadI18nMessages();
+  app.config.globalProperties.i18n = await i18nMessages;
   // Load common components globally
   for (const component of CommonComponents) {
     app.component(component.name, component.component);
