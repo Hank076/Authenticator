@@ -56,17 +56,26 @@ export const useMenuStore = defineStore("menu", () => {
     theme.value = normalizeTheme(UserSettings.items.theme);
     onboardingComplete.value = UserSettings.items.onboardingComplete === true;
     autolock.value = Number(UserSettings.items.autolock) || 30;
-    backupDisabled.value = await ManagedStorage.get("disableBackup", false);
-    exportDisabled.value = await ManagedStorage.get("disableExport", false);
-    enforcePassword.value = await ManagedStorage.get("enforcePassword", false);
-    enforceAutolock.value = await ManagedStorage.get("enforceAutolock", false);
-    storageArea.value = await ManagedStorage.get<"sync" | "local">(
-      "storageArea",
-    );
-    feedbackURL.value = await ManagedStorage.get<string>("feedbackURL");
-    passwordPolicy.value = await ManagedStorage.get<string>("passwordPolicy");
-    passwordPolicyHint.value =
-      await ManagedStorage.get<string>("passwordPolicyHint");
+    // All lookups share one managed-policy read (see ManagedStorage).
+    [
+      backupDisabled.value,
+      exportDisabled.value,
+      enforcePassword.value,
+      enforceAutolock.value,
+      storageArea.value,
+      feedbackURL.value,
+      passwordPolicy.value,
+      passwordPolicyHint.value,
+    ] = await Promise.all([
+      ManagedStorage.get("disableBackup", false),
+      ManagedStorage.get("disableExport", false),
+      ManagedStorage.get("enforcePassword", false),
+      ManagedStorage.get("enforceAutolock", false),
+      ManagedStorage.get<"sync" | "local">("storageArea"),
+      ManagedStorage.get<string>("feedbackURL"),
+      ManagedStorage.get<string>("passwordPolicy"),
+      ManagedStorage.get<string>("passwordPolicyHint"),
+    ]);
 
     resize(zoom.value);
   }

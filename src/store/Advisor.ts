@@ -84,19 +84,17 @@ async function computeInsights(): Promise<AdvisorInsight[]> {
   await UserSettings.updateItems();
   const advisorIgnoreList = parseIgnoreList();
 
-  const filteredInsightsData: AdvisorInsightInterface[] = [];
-
-  for (const insightData of insightsData) {
-    if (advisorIgnoreList.includes(insightData.id)) {
-      continue;
-    }
-
-    const validation = await insightData.validation();
-
-    if (validation) {
-      filteredInsightsData.push(insightData);
-    }
-  }
+  // The validations are independent reads: run them concurrently.
+  // Order is preserved by index.
+  const candidates = insightsData.filter(
+    (insightData) => !advisorIgnoreList.includes(insightData.id),
+  );
+  const validations = await Promise.all(
+    candidates.map((insightData) => insightData.validation()),
+  );
+  const filteredInsightsData: AdvisorInsightInterface[] = candidates.filter(
+    (_, index) => validations[index],
+  );
 
   return filteredInsightsData.map(
     (insightData) => new AdvisorInsight(insightData),

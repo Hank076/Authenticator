@@ -15,7 +15,41 @@ export class EntryWriteRefusedError extends Error {
 }
 
 export class BrowserStorage {
-  private static async getStorageLocation(): Promise<StorageLocation> {
+  private static pendingLocation: {
+    promise: Promise<StorageLocation>;
+    generation: number;
+  } | null = null;
+
+  // Every storage operation resolves the location first. Inside a
+  // UserSettings.withCache() scope, share one resolution between concurrent
+  // callers so parallel readers don't each re-run the auto-detection branch
+  // below (which also commits settings). A resolution is only shared while
+  // the settings it read are still current; outside a scope every call
+  // resolves afresh, as before.
+  private static getStorageLocation(): Promise<StorageLocation> {
+    if (!UserSettings.cacheActive) {
+      return BrowserStorage.resolveStorageLocation();
+    }
+    const pending = BrowserStorage.pendingLocation;
+    if (pending && pending.generation === UserSettings.cacheGeneration) {
+      return pending.promise;
+    }
+    const entry = {
+      generation: UserSettings.cacheGeneration,
+      promise: BrowserStorage.resolveStorageLocation(),
+    };
+    BrowserStorage.pendingLocation = entry;
+    entry.promise
+      .finally(() => {
+        if (BrowserStorage.pendingLocation === entry) {
+          BrowserStorage.pendingLocation = null;
+        }
+      })
+      .catch(() => undefined);
+    return entry.promise;
+  }
+
+  private static async resolveStorageLocation(): Promise<StorageLocation> {
     await UserSettings.updateItems();
     const managedLocation =
       await ManagedStorage.get<StorageLocation>("storageArea");
@@ -451,20 +485,12 @@ export class EntryStorage {
       return a[1].index - b[1].index;
     });
 
-    let i = 0;
-    const newData: { [hash: string]: OTPStorage } = tempEntryArray.reduce(
-      (previous: { [hash: string]: OTPStorage }, entry) => {
-        const mergedData = {
-          ...previous,
-          [entry[0]]: { ...entry[1], index: i },
-        };
-
-        i += 1;
-
-        return mergedData;
-      },
-      {},
-    );
+    // Plain loop: spreading the accumulator in reduce() was O(n^2).
+    const newData: { [hash: string]: OTPStorage } = {};
+    for (let i = 0; i < tempEntryArray.length; i++) {
+      const [hash, storage] = tempEntryArray[i];
+      newData[hash] = { ...storage, index: i };
+    }
 
     return newData;
   }
@@ -988,35 +1014,84 @@ export class EntryStorage {
   }
 }
 
+type ManagedPolicy = { [key: string]: unknown };
+
 export class ManagedStorage {
-  static get<T>(key: string): T | undefined;
-  static get<T>(key: string, defaultValue: T): T;
-  static get<T>(key: string, defaultValue?: T) {
-    const managedStoragePromise = new Promise(
-      (resolve: (result: T | undefined) => void) => {
-        if (chrome.storage.managed) {
-          chrome.storage.managed.get((data: { [key: string]: unknown }) => {
-            if (chrome.runtime.lastError) {
-              return resolve(defaultValue);
-            }
-            if (data) {
-              if (data[key]) {
-                return resolve(data[key] as T);
-              }
-            }
-            return resolve(defaultValue);
-          });
-        } else {
-          // no available in Safari
-          resolve(defaultValue);
+  // The managed policy is one object, but callers read it a key at a time
+  // (the menu store alone reads eight). Read it once and answer later
+  // lookups from memory; drop the cache when the policy changes.
+  private static cachedPolicy: ManagedPolicy | null = null;
+  private static pendingPolicy: Promise<ManagedPolicy> | null = null;
+  private static invalidationHooked = false;
+
+  private static hookInvalidation() {
+    if (ManagedStorage.invalidationHooked) {
+      return;
+    }
+    ManagedStorage.invalidationHooked = true;
+    chrome.storage?.onChanged?.addListener((_changes, areaName) => {
+      if (areaName === "managed") {
+        ManagedStorage.cachedPolicy = null;
+        ManagedStorage.pendingPolicy = null;
+      }
+    });
+  }
+
+  private static readPolicy(): Promise<ManagedPolicy> {
+    return new Promise((resolve: (result: ManagedPolicy) => void) => {
+      if (chrome.storage.managed) {
+        chrome.storage.managed.get((data: ManagedPolicy) => {
+          if (chrome.runtime.lastError) {
+            return resolve({});
+          }
+          return resolve(data || {});
+        });
+      } else {
+        // no available in Safari
+        resolve({});
+      }
+    });
+  }
+
+  // One underlying read shared by all callers. It keeps running even when a
+  // lookup below times out, so a policy that arrives late still fills the
+  // cache for later lookups.
+  private static getPolicy(): Promise<ManagedPolicy> {
+    if (!ManagedStorage.pendingPolicy) {
+      const read = ManagedStorage.readPolicy().then((data) => {
+        if (ManagedStorage.pendingPolicy === read) {
+          ManagedStorage.cachedPolicy = data;
         }
+        return data;
+      });
+      ManagedStorage.pendingPolicy = read;
+    }
+    return ManagedStorage.pendingPolicy;
+  }
+
+  static get<T>(key: string): Promise<T | undefined>;
+  static get<T>(key: string, defaultValue: T): Promise<T>;
+  static get<T>(key: string, defaultValue?: T): Promise<T | undefined> {
+    ManagedStorage.hookInvalidation();
+
+    const pick = (data: ManagedPolicy) =>
+      data[key] ? (data[key] as T) : defaultValue;
+
+    if (ManagedStorage.cachedPolicy) {
+      return Promise.resolve(pick(ManagedStorage.cachedPolicy));
+    }
+
+    // Keep the original contract: never make a caller wait more than ~10ms
+    // on managed storage.
+    const timeoutPromise = new Promise(
+      (resolve: (r: T | undefined) => void) => {
+        setTimeout(() => resolve(defaultValue), 10);
       },
     );
 
-    const timeoutPromise = new Promise((resolve) => {
-      setTimeout(() => resolve(defaultValue), 10);
-    });
-
-    return Promise.race([managedStoragePromise, timeoutPromise]);
+    return Promise.race([
+      ManagedStorage.getPolicy().then(pick),
+      timeoutPromise,
+    ]);
   }
 }

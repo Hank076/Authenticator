@@ -1594,6 +1594,118 @@ describe("useAdvisorStore init() parses a legacy JSON-string ignoreList", () => 
   });
 });
 
+// Inside UserSettings.withCache() reads come from memory; they must never be
+// stale after a write in this context (whoever makes it), nor leak one
+// caller's uncommitted edits. Outside a scope every read hits storage.
+describe("UserSettings cache", () => {
+  let originalUserSettings: unknown;
+
+  beforeEach(async () => {
+    originalUserSettings = (await chrome.storage.local.get("UserSettings"))
+      .UserSettings;
+    await chrome.storage.local.set({
+      UserSettings: { storageLocation: StorageLocation.Local, autolock: 5 },
+    });
+  });
+
+  afterEach(async () => {
+    sinon.restore();
+    if (originalUserSettings === undefined) {
+      await chrome.storage.local.remove("UserSettings");
+    } else {
+      await chrome.storage.local.set({ UserSettings: originalUserSettings });
+    }
+    await UserSettings.updateItems();
+  });
+
+  it("reads storage on every call outside a scope", async () => {
+    await UserSettings.updateItems();
+    const getSpy = sinon.spy(chrome.storage.local, "get");
+    await UserSettings.updateItems();
+    await UserSettings.updateItems();
+    expect(getSpy.callCount).to.equal(2);
+  });
+
+  it("serves warm reads from memory inside a scope", async () => {
+    await UserSettings.withCache(async () => {
+      await UserSettings.updateItems();
+      const getSpy = sinon.spy(chrome.storage.local, "get");
+      await UserSettings.updateItems();
+      await UserSettings.updateItems();
+      expect(getSpy.callCount).to.equal(0);
+    });
+  });
+
+  it("coalesces concurrent cold reads inside a scope", async () => {
+    await UserSettings.withCache(async () => {
+      const getSpy = sinon.spy(chrome.storage.local, "get");
+      await Promise.all([
+        UserSettings.updateItems(),
+        UserSettings.updateItems(),
+        UserSettings.updateItems(),
+      ]);
+      expect(getSpy.callCount).to.equal(1);
+    });
+  });
+
+  it("does not leak uncommitted edits into later reads", async () => {
+    await UserSettings.withCache(async () => {
+      await UserSettings.updateItems();
+      UserSettings.items.autolock = 99;
+      await UserSettings.updateItems();
+      expect(UserSettings.items.autolock).to.equal(5);
+    });
+  });
+
+  it("sees a direct chrome.storage write without manual invalidation", async () => {
+    await UserSettings.withCache(async () => {
+      await UserSettings.updateItems();
+      await chrome.storage.local.set({
+        UserSettings: { storageLocation: StorageLocation.Local, autolock: 7 },
+      });
+      await UserSettings.updateItems();
+      expect(UserSettings.items.autolock).to.equal(7);
+
+      await chrome.storage.local.remove("UserSettings");
+      await UserSettings.updateItems();
+      expect(UserSettings.items.autolock).to.equal(undefined);
+    });
+  });
+
+  it("sees commitItems() and BrowserStorage.set() writes", async () => {
+    await UserSettings.withCache(async () => {
+      await UserSettings.updateItems();
+      UserSettings.items.autolock = 10;
+      await UserSettings.commitItems();
+      await UserSettings.updateItems();
+      expect(UserSettings.items.autolock).to.equal(10);
+
+      await BrowserStorage.set({
+        UserSettings: { storageLocation: StorageLocation.Local, autolock: 11 },
+      });
+      await UserSettings.updateItems();
+      expect(UserSettings.items.autolock).to.equal(11);
+    });
+  });
+
+  it("does not invalidate on writes that leave UserSettings alone", async () => {
+    await UserSettings.withCache(async () => {
+      await UserSettings.updateItems();
+      const generation = UserSettings.cacheGeneration;
+      await chrome.storage.local.set({ unrelatedTestKey: 1 });
+      await chrome.storage.local.remove("unrelatedTestKey");
+      expect(UserSettings.cacheGeneration).to.equal(generation);
+    });
+  });
+
+  it("drops the cache when the scope ends", async () => {
+    await UserSettings.withCache(() => UserSettings.updateItems());
+    const getSpy = sinon.spy(chrome.storage.local, "get");
+    await UserSettings.updateItems();
+    expect(getSpy.callCount).to.equal(1);
+  });
+});
+
 // Google Authenticator stores account and issuer as UTF-8 bytes; the URI
 // must keep them intact and must not let "&" or "?" in a name add parameters.
 describe("getOTPAuthPerLineFromOPTAuthMigration", () => {
