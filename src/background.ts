@@ -109,7 +109,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return false;
 });
 
-chrome.alarms.onAlarm.addListener(() => {
+chrome.alarms.onAlarm.addListener((alarm) => {
+  // Only the autolock alarm locks the vault; any other alarm added later
+  // must not wipe the cached passphrase.
+  if (alarm.name !== "autolock") {
+    return;
+  }
   void (async () => {
     await chrome.storage.session.set({
       cachedPassphrase: null,
