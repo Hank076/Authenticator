@@ -36,3 +36,15 @@ Desktop.ini
 
 # npm logs
 npm-debug.log*
+
+# extra build/cache artifacts
+out/
+dist/
+release/
+.cache/
+coverage/
+
+# env secrets
+.env
+.env.*
+!.env.example
