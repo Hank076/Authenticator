@@ -620,5 +620,9 @@
   "backup_unavailable": {
     "message": "Пока недоступно",
     "description": "Shown on a cloud provider that is not implemented yet."
+  },
+  "autolock_hint": {
+    "message": "Minutes (0 = never)",
+    "description": "Preferences: unit of the auto-lock delay; 0 disables auto-lock."
   }
 }

@@ -56,6 +56,28 @@ const LocalUserSettingsDataKeys = [
   "storageLocation",
 ];
 
+// Auto-lock delay in whole minutes; 0 means never lock. A missing or invalid
+// value (empty field, negative, fractional, over a week) means the default.
+export const DEFAULT_AUTOLOCK_MINUTES = 30;
+export const MAX_AUTOLOCK_MINUTES = 7 * 24 * 60;
+
+export function isValidAutolock(value: unknown): boolean {
+  if (typeof value === "string" && value.trim() === "") {
+    return false;
+  }
+  if (typeof value !== "number" && typeof value !== "string") {
+    return false;
+  }
+  const minutes = Number(value);
+  return (
+    Number.isInteger(minutes) && minutes >= 0 && minutes <= MAX_AUTOLOCK_MINUTES
+  );
+}
+
+export function getAutolockMinutes(value: unknown): number {
+  return isValidAutolock(value) ? Number(value) : DEFAULT_AUTOLOCK_MINUTES;
+}
+
 export class UserSettings {
   static items: UserSettingsData = {};
 
