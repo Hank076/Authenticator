@@ -757,6 +757,23 @@ function openPopupFromContextMenu(
   _info: chrome.contextMenus.OnClickData,
   tab?: chrome.tabs.Tab,
 ) {
+  // Must be called before anything is awaited: Firefox only allows openPopup
+  // while the click is being handled.
+  // Chrome before 127 has no openPopup, and it rejects for windows without a
+  // toolbar. Only then use a separate window.
+  if (!chrome.action.openPopup) {
+    openPopupWindow(tab);
+    return;
+  }
+  chrome.action
+    .openPopup(tab ? { windowId: tab.windowId } : undefined)
+    .catch((error) => {
+      console.warn("Opening the toolbar popup failed, using a window", error);
+      openPopupWindow(tab);
+    });
+}
+
+function openPopupWindow(tab?: chrome.tabs.Tab) {
   let popupUrl = "view/popup.html?popup=true";
   if (tab && tab.url && tab.title) {
     popupUrl +=
@@ -813,7 +830,7 @@ function updateContextMenu(): Promise<void> {
       chrome.contextMenus.create({
         id: CONTEXT_MENU_ID,
         title: chrome.i18n.getMessage("extName"),
-        contexts: ["all"],
+        contexts: ["editable"],
       });
     }
   });
