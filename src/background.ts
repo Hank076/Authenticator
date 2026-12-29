@@ -830,7 +830,7 @@ function updateContextMenu(): Promise<void> {
       chrome.contextMenus.create({
         id: CONTEXT_MENU_ID,
         title: chrome.i18n.getMessage("extName"),
-        contexts: ["all"],
+        contexts: ["editable"],
       });
     }
   });
